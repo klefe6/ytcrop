@@ -1,0 +1,14 @@
+# Local / secrets
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python (if used later)
+__pycache__/
+*.py[cod]
+.venv/
+venv/

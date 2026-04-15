@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Cropper — split &amp; stack</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #e8eaed;
+    color: #202124;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    padding: 20px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  h2 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #5f6368;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 18px 0 10px;
+  }
+  h2:first-of-type { margin-top: 0; }
+
+  #url-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  #url-input {
+    flex: 1;
+    padding: 12px 16px;
+    font-size: 15px;
+    border-radius: 10px;
+    border: 1px solid #dadce0;
+    background: #fff;
+    color: #202124;
+    outline: none;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+  }
+  #url-input::placeholder { color: #80868b; }
+  #url-input:focus { border-color: #1a73e8; box-shadow: 0 1px 2px rgba(26, 115, 232, 0.2); }
+  #load-btn {
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 500;
+    border-radius: 10px;
+    border: none;
+    background: #1a73e8;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.15);
+  }
+  #load-btn:hover { background: #1765cc; }
+
+  .layout-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .btn-secondary {
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 10px;
+    border: 1px solid #dadce0;
+    background: #fff;
+    color: #1967d2;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.06);
+  }
+  .btn-secondary:hover {
+    background: #f8f9fa;
+    border-color: #bdc1c6;
+  }
+  #layout-status {
+    font-size: 13px;
+    color: #137333;
+    min-height: 1.2em;
+  }
+
+  .panel-box {
+    background: #fff;
+    border: 1px solid #dadce0;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.06);
+  }
+
+  .controls-grid-split {
+    display: grid;
+    grid-template-columns: 120px 1fr 48px;
+    align-items: center;
+    gap: 10px 14px;
+  }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 120px 1fr 48px;
+    align-items: center;
+    gap: 10px 14px;
+  }
+  .ctrl-label { font-size: 14px; color: #5f6368; text-align: right; }
+  .ctrl-val { font-size: 14px; font-weight: 600; text-align: right; color: #202124; }
+
+  /* Draggable crop/split lines sit on clip edges (replaces per-edge arrow buttons). */
+  .video-frame-wrap {
+    position: relative;
+    width: 100%;
+  }
+  .crop-handle {
+    position: absolute;
+    z-index: 10;
+    touch-action: none;
+    pointer-events: auto;
+    box-sizing: border-box;
+  }
+  .crop-handle:focus {
+    outline: 2px solid #1a73e8;
+    outline-offset: 1px;
+  }
+  .crop-handle-h {
+    left: 0;
+    right: 0;
+    height: 14px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: ns-resize;
+  }
+  .crop-handle-h::after {
+    content: "";
+    display: block;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(26, 115, 232, 0.92);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 1px 4px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+  }
+  .crop-handle-h:hover::after {
+    background: rgba(23, 101, 204, 0.98);
+    height: 4px;
+  }
+  .crop-handle-top {
+    top: 0;
+    transform: translateY(-50%);
+  }
+  .crop-handle-bottom {
+    bottom: 0;
+    transform: translateY(50%);
+  }
+  .crop-handle-v {
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: ew-resize;
+  }
+  .crop-handle-v::after {
+    content: "";
+    display: block;
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    border-radius: 2px;
+    background: rgba(26, 115, 232, 0.92);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 1px 4px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+  }
+  .crop-handle-v:hover::after {
+    background: rgba(23, 101, 204, 0.98);
+    width: 4px;
+  }
+  .crop-handle-split {
+    right: 0;
+    transform: translateX(50%);
+  }
+  .crop-handle-zoom-left {
+    left: 0;
+    transform: translateX(-50%);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: #1a73e8;
+    cursor: pointer;
+    height: 6px;
+  }
+
+  .hint {
+    font-size: 12px;
+    color: #80868b;
+    margin-top: 8px;
+    line-height: 1.45;
+  }
+
+  .clip-container {
+    position: relative;
+    overflow: hidden;
+    background: #000;
+    border-radius: 12px;
+    width: 100%;
+    box-shadow: 0 2px 8px rgba(60, 64, 67, 0.12);
+  }
+  .clip-container iframe {
+    border: none;
+    display: block;
+    position: absolute;
+    top: 0;
+  }
+
+  /* Two-row layout: vertical gap between panels so bottom handle (top) and top handle (bottom) stay easy to grab */
+  .video-stack-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0 18px;
+  }
+  .video-stack-table td {
+    padding: 0;
+    vertical-align: top;
+  }
+
+  #player-stack { margin-top: 8px; }
+
+  #placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    color: #80868b;
+    font-size: 15px;
+    background: #f1f3f4;
+    border-radius: 12px;
+    border: 1px dashed #dadce0;
+    margin-top: 8px;
+  }
+
+</style>
+</head>
+<body>
+
+<p style="font-size:15px;margin-bottom:12px;color:#3c4043;">Paste a stream, set where to split the frame, then crop each stacked half independently (CSS only — no transcoding delay). Top/bottom crop narrows the vertical band and <strong>shortens</strong> each panel; <strong>drag the blue lines</strong> on each panel’s top and bottom edges (same crops as the sliders). A <strong>small gap</strong> between the two panels keeps the bottom line of the top section and the top line of the bottom section easy to grab separately. On the <strong>top</strong> panel, drag the vertical line on the right edge to adjust the split. Use the browser zoom (Ctrl +/−) if you need text larger.</p>
+
+<div id="url-row">
+  <input id="url-input" type="text" value="https://www.youtube.com/watch?v=jkdLrZYoVMU" placeholder="Paste YouTube URL (watch, live, or youtu.be)..." />
+  <button id="load-btn" type="button">Load</button>
+</div>
+<div class="layout-actions">
+  <button id="save-layout-btn" type="button" class="btn-secondary">Save layout</button>
+  <button id="clear-layout-btn" type="button" class="btn-secondary">Clear saved</button>
+  <span id="layout-status" role="status" aria-live="polite"></span>
+</div>
+
+<div class="panel-box">
+  <h2>Split</h2>
+  <div class="controls-grid-split">
+    <span class="ctrl-label">Vertical line</span>
+    <input type="range" id="split-slider" min="5" max="95" value="57" step="1" />
+    <span class="ctrl-val" id="split-val">57%</span>
+  </div>
+  <p class="hint">Moves the boundary between the <strong>left</strong> (shown on top) and <strong>right</strong> (shown below) parts of the video. Adjust until it matches the layout of your stream.</p>
+</div>
+
+<div class="panel-box">
+  <h2>Left side → top panel</h2>
+  <div class="controls-grid">
+    <span class="ctrl-label">Top crop</span>
+    <input type="range" id="top-crop-left" min="0" max="75" value="10" step="1" />
+    <span class="ctrl-val" id="top-val-left">10%</span>
+    <span class="ctrl-label">Bottom crop</span>
+    <input type="range" id="bot-crop-left" min="0" max="75" value="55" step="1" />
+    <span class="ctrl-val" id="bot-val-left">55%</span>
+    <span class="ctrl-label">Left zoom</span>
+    <input type="range" id="zoom-left-pct" min="100" max="250" value="125" step="5" title="Horizontal zoom on the left column; panel width stays the same" />
+    <span class="ctrl-val" id="zoom-left-val">125%</span>
+  </div>
+  <p class="hint">Left zoom keeps the <strong>split line</strong> (right edge of this panel) fixed and magnifies toward it, so the extra crop comes off the <strong>left</strong> side of the stream — panel width stays the same. Drag the <strong>vertical line on the left edge</strong> of the top video (or use this slider).</p>
+</div>
+
+<div class="panel-box">
+  <h2>Right side → bottom panel</h2>
+  <div class="controls-grid">
+    <span class="ctrl-label">Top crop</span>
+    <input type="range" id="top-crop-right" min="0" max="75" value="30" step="1" />
+    <span class="ctrl-val" id="top-val-right">30%</span>
+    <span class="ctrl-label">Bottom crop</span>
+    <input type="range" id="bot-crop-right" min="0" max="75" value="24" step="1" />
+    <span class="ctrl-val" id="bot-val-right">24%</span>
+  </div>
+</div>
+
+<div class="panel-box">
+  <h2>Right pane — auto-follow price</h2>
+  <p class="hint" style="margin-top:0">Price Y is measured from the <strong>top</strong> of the bottom panel (0–100%). <strong>Top 40% band</strong> (y &lt; top edge): shift <strong>up</strong> — top crop −step, bottom +step. <strong>Bottom 40% band</strong> (y &gt; bottom edge): shift <strong>down</strong> — top +step, bottom −step. Between the two edges is a dead zone. Call <code style="font-size:12px">bookmapwatch.reportPriceYFromTop(n)</code> or dispatch <code style="font-size:12px">bookmapwatch-price</code> with <code style="font-size:12px">detail.yFromTopPercent</code>.</p>
+  <div class="controls-grid" style="margin-top:10px">
+    <span class="ctrl-label">Enable</span>
+    <label style="grid-column:2/4;display:flex;align-items:center;gap:8px"><input type="checkbox" id="auto-follow-enable" /> Auto-shift right pane</label>
+  </div>
+  <div class="controls-grid">
+    <span class="ctrl-label">Top band edge %</span>
+    <input type="number" id="auto-follow-top-edge" min="1" max="98" value="40" step="1" title="Shift UP when y is below this (upper zone)" style="grid-column:2/4;max-width:100px;padding:8px;border:1px solid #dadce0;border-radius:8px" />
+  </div>
+  <div class="controls-grid">
+    <span class="ctrl-label">Bottom band edge %</span>
+    <input type="number" id="auto-follow-bottom-edge" min="2" max="99" value="60" step="1" title="Shift DOWN when y is above this (lower zone)" style="grid-column:2/4;max-width:100px;padding:8px;border:1px solid #dadce0;border-radius:8px" />
+  </div>
+  <div class="controls-grid">
+    <span class="ctrl-label">Step %</span>
+    <input type="number" id="auto-follow-step" min="1" max="20" value="2" step="1" style="grid-column:2/4;max-width:100px;padding:8px;border:1px solid #dadce0;border-radius:8px" />
+  </div>
+  <div class="controls-grid">
+    <span class="ctrl-label">Cooldown ms</span>
+    <input type="number" id="auto-follow-cooldown" min="200" max="60000" value="1500" step="100" style="grid-column:2/4;max-width:100px;padding:8px;border:1px solid #dadce0;border-radius:8px" />
+  </div>
+  <div class="controls-grid">
+    <span class="ctrl-label">Re-arm gap %</span>
+    <input type="number" id="auto-follow-hysteresis" min="1" max="30" value="5" step="1" style="grid-column:2/4;max-width:100px;padding:8px;border:1px solid #dadce0;border-radius:8px" />
+  </div>
+  <p class="hint">Re-arm: after an <strong>up</strong> shift, the next up shift waits until price drops below (top edge + gap). After a <strong>down</strong> shift, the next down waits until price rises above (bottom edge − gap).</p>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center">
+    <button type="button" class="btn-secondary" id="auto-follow-test-up">Test shift ↑ (right pane)</button>
+    <button type="button" class="btn-secondary" id="auto-follow-test-down">Test shift ↓ (right pane)</button>
+  </div>
+</div>
+
+<div id="placeholder">Paste a YouTube URL above and click Load</div>
+
+<div id="player-stack" style="display:none" hidden>
+  <table class="video-stack-table" role="presentation">
+    <tr>
+      <td>
+        <div class="video-frame-wrap">
+          <div id="clip-container-left" class="clip-container">
+            <iframe id="yt-frame-left" title="YouTube left half" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"></iframe>
+          </div>
+          <button type="button" class="crop-handle crop-handle-v crop-handle-zoom-left" data-edge="zoom-left" aria-label="Left zoom — drag horizontally" title="Left zoom (drag)"></button>
+          <button type="button" class="crop-handle crop-handle-h crop-handle-top" data-pair="left" data-edge="top" aria-label="Top crop — drag vertically" title="Top crop (drag)"></button>
+          <button type="button" class="crop-handle crop-handle-h crop-handle-bottom" data-pair="left" data-edge="bot" aria-label="Bottom crop — drag vertically" title="Bottom crop (drag)"></button>
+          <button type="button" class="crop-handle crop-handle-v crop-handle-split" data-edge="split" aria-label="Vertical split — drag horizontally" title="Split between left and right (drag)"></button>
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <div class="video-frame-wrap">
+          <div id="clip-container-right" class="clip-container">
+            <iframe id="yt-frame-right" title="YouTube right half" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"></iframe>
+          </div>
+          <button type="button" class="crop-handle crop-handle-h crop-handle-top" data-pair="right" data-edge="top" aria-label="Top crop — drag vertically" title="Top crop (drag)"></button>
+          <button type="button" class="crop-handle crop-handle-h crop-handle-bottom" data-pair="right" data-edge="bot" aria-label="Bottom crop — drag vertically" title="Bottom crop (drag)"></button>
+        </div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<script>
+  /**
+   * Extract YouTube video id from common URL shapes (watch, live, shorts, youtu.be).
+   */
+  function parseYTId(raw) {
+    const s = raw.trim();
+    if (!s) return null;
+    try {
+      const u = new URL(s);
+      const host = u.hostname.replace(/^www\./, "");
+      if (host === "youtu.be") {
+        const id = u.pathname.replace(/^\//, "").split("/")[0];
+        return id || null;
+      }
+      if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+        const v = u.searchParams.get("v");
+        if (v) return v;
+        const parts = u.pathname.split("/").filter(Boolean);
+        const liveIdx = parts.indexOf("live");
+        if (liveIdx >= 0 && parts[liveIdx + 1]) return parts[liveIdx + 1];
+        const shortIdx = parts.indexOf("shorts");
+        if (shortIdx >= 0 && parts[shortIdx + 1]) return parts[shortIdx + 1];
+        const embedIdx = parts.indexOf("embed");
+        if (embedIdx >= 0 && parts[embedIdx + 1]) return parts[embedIdx + 1];
+      }
+    } catch {
+      const m = s.match(/(?:v=|\/embed\/|youtu\.be\/|\/live\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  /**
+   * YouTube embed URL for both panes. mute=1 + playsinline are required for reliable
+   * autoplay with two embeds; enablejsapi=1 allows the IFrame API to keep playback running.
+   */
+  function embedSrc(videoId) {
+    const q = new URLSearchParams({
+      autoplay: "1",
+      mute: "1",
+      playsinline: "1",
+      controls: "0",
+      rel: "0",
+      modestbranding: "1",
+      enablejsapi: "1",
+    });
+    if (window.location.origin) q.set("origin", window.location.origin);
+    return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q.toString()}`;
+  }
+
+  function clampPair(top, bot, maxSum) {
+    let t = top;
+    let b = bot;
+    if (t + b > maxSum) {
+      const excess = t + b - maxSum;
+      if (t >= b) t -= excess;
+      else b -= excess;
+    }
+    return { top: t, bot: b };
+  }
+
+  const clipLeft = document.getElementById("clip-container-left");
+  const clipRight = document.getElementById("clip-container-right");
+  const frameLeft = document.getElementById("yt-frame-left");
+  const frameRight = document.getElementById("yt-frame-right");
+  const placeholder = document.getElementById("placeholder");
+  const playerStack = document.getElementById("player-stack");
+
+  const splitSlider = document.getElementById("split-slider");
+  const splitVal = document.getElementById("split-val");
+
+  const topLeft = document.getElementById("top-crop-left");
+  const botLeft = document.getElementById("bot-crop-left");
+  const zoomLeftPct = document.getElementById("zoom-left-pct");
+  const zoomLeftVal = document.getElementById("zoom-left-val");
+  const topRight = document.getElementById("top-crop-right");
+  const botRight = document.getElementById("bot-crop-right");
+  const topValLeft = document.getElementById("top-val-left");
+  const botValLeft = document.getElementById("bot-val-left");
+  const topValRight = document.getElementById("top-val-right");
+  const botValRight = document.getElementById("bot-val-right");
+
+  let loadedId = null;
+
+  let ytPlayerLeft = null;
+  let ytPlayerRight = null;
+  let ytPlayersBound = false;
+
+  const ytReadyQueue = [];
+
+  function flushYtReadyQueue() {
+    while (ytReadyQueue.length) {
+      const fn = ytReadyQueue.shift();
+      try {
+        fn();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  window.onYouTubeIframeAPIReady = function () {
+    flushYtReadyQueue();
+  };
+
+  function whenYtReady(fn) {
+    if (typeof YT !== "undefined" && YT && YT.Player) {
+      fn();
+      return;
+    }
+    ytReadyQueue.push(fn);
+    if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+  }
+
+  function bindYoutubePlayers() {
+    if (typeof YT === "undefined" || !YT.Player || ytPlayersBound) return;
+
+    const onStateChange = (e) => {
+      if (e.data === YT.PlayerState.PAUSED) e.target.playVideo();
+    };
+    const onReady = (e) => {
+      e.target.playVideo();
+      requestAnimationFrame(() => applyLayout());
+    };
+
+    try {
+      ytPlayerLeft = new YT.Player("yt-frame-left", {
+        events: { onReady, onStateChange },
+      });
+      ytPlayerRight = new YT.Player("yt-frame-right", {
+        events: { onReady, onStateChange },
+      });
+      ytPlayersBound = true;
+    } catch {
+      ytPlayerLeft = null;
+      ytPlayerRight = null;
+    }
+  }
+
+  const LAYOUT_KEY = "bookmapwatch-youtube-cropper-layout-v1";
+
+  function readLayoutFromForm() {
+    return {
+      v: 1,
+      url: document.getElementById("url-input").value.trim(),
+      split: parseInt(splitSlider.value, 10),
+      topLeft: parseInt(topLeft.value, 10),
+      botLeft: parseInt(botLeft.value, 10),
+      zoomLeft: parseInt(zoomLeftPct.value, 10),
+      topRight: parseInt(topRight.value, 10),
+      botRight: parseInt(botRight.value, 10),
+    };
+  }
+
+  function clamp(n, lo, hi) {
+    return Math.min(hi, Math.max(lo, n));
+  }
+
+  /**
+   * Apply saved object to form controls; does not load the video.
+   * @returns {boolean} Whether data looked valid.
+   */
+  function writeLayoutToForm(data) {
+    if (!data || data.v !== 1) return false;
+    const urlInput = document.getElementById("url-input");
+    if (typeof data.url === "string") urlInput.value = data.url;
+
+    splitSlider.value = String(clamp(parseInt(data.split, 10) || 57, 5, 95));
+    topLeft.value = String(clamp(parseInt(data.topLeft, 10) || 10, 0, 75));
+    botLeft.value = String(clamp(parseInt(data.botLeft, 10) || 55, 0, 75));
+    zoomLeftPct.value = String(clamp(parseInt(data.zoomLeft, 10) || 125, 100, 250));
+    topRight.value = String(clamp(parseInt(data.topRight, 10) || 30, 0, 75));
+    botRight.value = String(clamp(parseInt(data.botRight, 10) || 24, 0, 75));
+
+    return true;
+  }
+
+  function refreshControlLabels() {
+    splitVal.textContent = `${parseInt(splitSlider.value, 10)}%`;
+    topValLeft.textContent = `${parseInt(topLeft.value, 10)}%`;
+    botValLeft.textContent = `${parseInt(botLeft.value, 10)}%`;
+    zoomLeftVal.textContent = `${parseInt(zoomLeftPct.value, 10)}%`;
+    topValRight.textContent = `${parseInt(topRight.value, 10)}%`;
+    botValRight.textContent = `${parseInt(botRight.value, 10)}%`;
+  }
+
+  let layoutStatusTimer = null;
+  function showLayoutStatus(message) {
+    const el = document.getElementById("layout-status");
+    el.textContent = message;
+    if (layoutStatusTimer) clearTimeout(layoutStatusTimer);
+    layoutStatusTimer = setTimeout(() => {
+      el.textContent = "";
+      layoutStatusTimer = null;
+    }, 4000);
+  }
+
+  function saveLayout() {
+    try {
+      const layout = readLayoutFromForm();
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+      showLayoutStatus("Layout saved in this browser.");
+    } catch {
+      alert("Could not save layout. If you are in a private window, allow site storage or use a normal window.");
+    }
+  }
+
+  function clearSavedLayout() {
+    try {
+      localStorage.removeItem(LAYOUT_KEY);
+      showLayoutStatus("Saved layout cleared.");
+    } catch {
+      showLayoutStatus("Could not clear storage.");
+    }
+  }
+
+  function tryRestoreSavedLayout() {
+    try {
+      const raw = localStorage.getItem(LAYOUT_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (writeLayoutToForm(data)) {
+        refreshControlLabels();
+        showLayoutStatus("Restored saved layout — click Load when ready.");
+      }
+    } catch {
+      /* ignore corrupt storage */
+    }
+  }
+
+  const AUTOFOLLOW_KEY = "bookmapwatch-auto-follow-v1";
+
+  /**
+   * Move the right-pane vertical window down: more top crop, less bottom crop (same step).
+   * Matches “shift down” without shrinking the band height (until clamp hits).
+   */
+  function shiftRightPaneStepDown(stepPct) {
+    const step = clamp(Number(stepPct) || 2, 1, 20);
+    let t = parseInt(topRight.value, 10) + step;
+    let b = parseInt(botRight.value, 10) - step;
+    t = clamp(t, 0, 75);
+    b = clamp(b, 0, 75);
+    const cl = clampPair(t, b, 95);
+    topRight.value = String(cl.top);
+    botRight.value = String(cl.bot);
+    applyLayout();
+  }
+
+  /** Inverse of shiftRightPaneStepDown — follow price moving up in frame. */
+  function shiftRightPaneStepUp(stepPct) {
+    const step = clamp(Number(stepPct) || 2, 1, 20);
+    let t = parseInt(topRight.value, 10) - step;
+    let b = parseInt(botRight.value, 10) + step;
+    t = clamp(t, 0, 75);
+    b = clamp(b, 0, 75);
+    const cl = clampPair(t, b, 95);
+    topRight.value = String(cl.top);
+    botRight.value = String(cl.bot);
+    applyLayout();
+  }
+
+  let autoFollowArmedUp = true;
+  let autoFollowArmedDown = true;
+  let lastAutoUpAt = 0;
+  let lastAutoDownAt = 0;
+
+  function getAutoFollowInputs() {
+    let topEdge = clamp(parseInt(document.getElementById("auto-follow-top-edge").value, 10) || 40, 1, 98);
+    let botEdge = clamp(parseInt(document.getElementById("auto-follow-bottom-edge").value, 10) || 60, 2, 99);
+    if (topEdge >= botEdge) botEdge = Math.min(99, topEdge + 1);
+    return {
+      topEdge,
+      botEdge,
+      step: clamp(parseInt(document.getElementById("auto-follow-step").value, 10) || 2, 1, 20),
+      cooldown: clamp(parseInt(document.getElementById("auto-follow-cooldown").value, 10) || 1500, 200, 60000),
+      hysteresis: clamp(parseInt(document.getElementById("auto-follow-hysteresis").value, 10) || 5, 1, 30),
+    };
+  }
+
+  function reportPriceYFromTop(yRaw) {
+    const cb = document.getElementById("auto-follow-enable");
+    if (!cb || !cb.checked) return;
+    const y = clamp(Number(yRaw), 0, 100);
+    const { topEdge, botEdge, step, cooldown, hysteresis } = getAutoFollowInputs();
+    const now = Date.now();
+
+    if (!autoFollowArmedUp && y > topEdge + hysteresis) autoFollowArmedUp = true;
+    if (!autoFollowArmedDown && y < botEdge - hysteresis) autoFollowArmedDown = true;
+
+    if (autoFollowArmedUp && y < topEdge) {
+      if (now - lastAutoUpAt >= cooldown) {
+        shiftRightPaneStepUp(step);
+        lastAutoUpAt = now;
+        autoFollowArmedUp = false;
+      }
+    }
+
+    if (autoFollowArmedDown && y > botEdge) {
+      if (now - lastAutoDownAt >= cooldown) {
+        shiftRightPaneStepDown(step);
+        lastAutoDownAt = now;
+        autoFollowArmedDown = false;
+      }
+    }
+  }
+
+  function persistAutofollowSettings() {
+    try {
+      localStorage.setItem(
+        AUTOFOLLOW_KEY,
+        JSON.stringify({
+          enabled: document.getElementById("auto-follow-enable").checked,
+          topEdge: document.getElementById("auto-follow-top-edge").value,
+          bottomEdge: document.getElementById("auto-follow-bottom-edge").value,
+          step: document.getElementById("auto-follow-step").value,
+          cooldown: document.getElementById("auto-follow-cooldown").value,
+          hysteresis: document.getElementById("auto-follow-hysteresis").value,
+        })
+      );
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function tryRestoreAutofollowSettings() {
+    try {
+      const raw = localStorage.getItem(AUTOFOLLOW_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (typeof d.enabled === "boolean") document.getElementById("auto-follow-enable").checked = d.enabled;
+      if (d.topEdge != null) document.getElementById("auto-follow-top-edge").value = String(d.topEdge);
+      else if (d.threshold != null) {
+        document.getElementById("auto-follow-top-edge").value = String(d.threshold);
+        document.getElementById("auto-follow-bottom-edge").value = String(
+          Math.min(99, Math.max(Number(d.threshold) + 20, 60))
+        );
+      }
+      if (d.bottomEdge != null) document.getElementById("auto-follow-bottom-edge").value = String(d.bottomEdge);
+      if (d.step != null) document.getElementById("auto-follow-step").value = String(d.step);
+      if (d.cooldown != null) document.getElementById("auto-follow-cooldown").value = String(d.cooldown);
+      if (d.hysteresis != null) document.getElementById("auto-follow-hysteresis").value = String(d.hysteresis);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  window.bookmapwatch = {
+    reportPriceYFromTop: reportPriceYFromTop,
+    shiftRightPaneDown: (step) => shiftRightPaneStepDown(step),
+    shiftRightPaneUp: (step) => shiftRightPaneStepUp(step),
+  };
+
+  window.addEventListener("bookmapwatch-price", (ev) => {
+    const y = ev.detail && ev.detail.yFromTopPercent;
+    if (y != null) reportPriceYFromTop(y);
+  });
+
+  function applyLayout() {
+    const splitPct = parseInt(splitSlider.value, 10);
+    splitVal.textContent = `${splitPct}%`;
+    const splitX = splitPct / 100;
+
+    let tl = parseInt(topLeft.value, 10);
+    let bl = parseInt(botLeft.value, 10);
+    let tr = parseInt(topRight.value, 10);
+    let br = parseInt(botRight.value, 10);
+    const cl = clampPair(tl, bl, 95);
+    const cr = clampPair(tr, br, 95);
+    if (cl.top !== tl || cl.bot !== bl) {
+      topLeft.value = String(cl.top);
+      botLeft.value = String(cl.bot);
+      tl = cl.top;
+      bl = cl.bot;
+    }
+    if (cr.top !== tr || cr.bot !== br) {
+      topRight.value = String(cr.top);
+      botRight.value = String(cr.bot);
+      tr = cr.top;
+      br = cr.bot;
+    }
+
+    topValLeft.textContent = `${tl}%`;
+    botValLeft.textContent = `${bl}%`;
+    zoomLeftVal.textContent = `${parseInt(zoomLeftPct.value, 10)}%`;
+    topValRight.textContent = `${tr}%`;
+    botValRight.textContent = `${br}%`;
+
+    if (!loadedId || playerStack.style.display === "none") return;
+
+    const topFL = tl / 100;
+    const botFL = bl / 100;
+    const topFR = tr / 100;
+    const botFR = br / 100;
+
+    let visL = 1 - topFL - botFL;
+    let visR = 1 - topFR - botFR;
+    if (visL < 0.05) visL = 0.05;
+    if (visR < 0.05) visR = 0.05;
+
+    const zoomL = clamp(parseInt(zoomLeftPct.value, 10) || 125, 100, 250) / 100;
+    const cwL = clipLeft.clientWidth;
+    const iwL = (cwL / splitX) * zoomL;
+    const hBaseL = iwL * (9 / 16);
+    // Clip only (no vertical zoom): iframe stays native 16:9 height; container height shrinks as crop increases.
+    const windowHL = hBaseL * visL;
+    clipLeft.style.height = `${windowHL}px`;
+    frameLeft.style.width = `${iwL}px`;
+    frameLeft.style.height = `${hBaseL}px`;
+    // Anchor horizontal zoom on the split (right edge of panel): crop from the far left, not from the center line.
+    frameLeft.style.left = `${cwL * (1 - zoomL)}px`;
+    frameLeft.style.top = `${-topFL * hBaseL}px`;
+
+    const cwR = clipRight.clientWidth;
+    const iwR = cwR / (1 - splitX);
+    const hBaseR = iwR * (9 / 16);
+    const windowHR = hBaseR * visR;
+    clipRight.style.height = `${windowHR}px`;
+    frameRight.style.width = `${iwR}px`;
+    frameRight.style.height = `${hBaseR}px`;
+    frameRight.style.left = `${-splitX * iwR}px`;
+    frameRight.style.top = `${-topFR * hBaseR}px`;
+  }
+
+  function loadVideo() {
+    const id = parseYTId(document.getElementById("url-input").value);
+    if (!id) {
+      alert("Could not find a YouTube video ID in that URL.");
+      return;
+    }
+    loadedId = id;
+
+    placeholder.style.display = "none";
+    playerStack.style.display = "block";
+    playerStack.hidden = false;
+
+    if (ytPlayerLeft && ytPlayerRight) {
+      ytPlayerLeft.loadVideoById(id);
+      ytPlayerRight.loadVideoById(id);
+      ytPlayerLeft.playVideo();
+      ytPlayerRight.playVideo();
+      requestAnimationFrame(() => applyLayout());
+      return;
+    }
+
+    const src = embedSrc(id);
+    frameLeft.src = src;
+    frameRight.src = src;
+    requestAnimationFrame(() => applyLayout());
+
+    whenYtReady(() => {
+      setTimeout(() => bindYoutubePlayers(), 500);
+    });
+  }
+
+  splitSlider.addEventListener("input", applyLayout);
+  topLeft.addEventListener("input", applyLayout);
+  botLeft.addEventListener("input", applyLayout);
+  zoomLeftPct.addEventListener("input", applyLayout);
+  topRight.addEventListener("input", applyLayout);
+  botRight.addEventListener("input", applyLayout);
+  window.addEventListener("resize", applyLayout);
+
+  document.getElementById("load-btn").addEventListener("click", loadVideo);
+  document.getElementById("save-layout-btn").addEventListener("click", saveLayout);
+  document.getElementById("clear-layout-btn").addEventListener("click", clearSavedLayout);
+  document.getElementById("url-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadVideo();
+  });
+
+  /** Live drag for on-video crop lines and vertical split (replaces arrow buttons). */
+  let cropDrag = null;
+
+  function hBaseForPanel(pair) {
+    const splitX = parseInt(splitSlider.value, 10) / 100;
+    const safeSplit = Math.max(splitX, 0.05);
+    const safeInv = Math.max(1 - splitX, 0.05);
+    if (pair === "left") {
+      const zoomL = clamp(parseInt(zoomLeftPct.value, 10) || 125, 100, 250) / 100;
+      const iwL = (clipLeft.clientWidth / safeSplit) * zoomL;
+      return Math.max(iwL * (9 / 16), 1);
+    }
+    const iwR = clipRight.clientWidth / safeInv;
+    return Math.max(iwR * (9 / 16), 1);
+  }
+
+  function onCropPointerMove(e) {
+    if (!cropDrag || e.pointerId !== cropDrag.pointerId) return;
+    e.preventDefault();
+    if (cropDrag.kind === "zoom-left") {
+      const dx = e.clientX - cropDrag.startX;
+      const next = clamp(Math.round(cropDrag.startZoom + dx * cropDrag.sens), 100, 250);
+      zoomLeftPct.value = String(next);
+      applyLayout();
+      return;
+    }
+    if (cropDrag.kind === "split") {
+      const dx = e.clientX - cropDrag.startX;
+      const next = clamp(Math.round(cropDrag.startSplit + dx * cropDrag.sens), 5, 95);
+      splitSlider.value = String(next);
+      applyLayout();
+      return;
+    }
+    const dy = e.clientY - cropDrag.startY;
+    let t = cropDrag.startTop;
+    let b = cropDrag.startBot;
+    if (cropDrag.edge === "top") {
+      t = cropDrag.startTop + (dy / cropDrag.hBase) * 100;
+    } else {
+      b = cropDrag.startBot - (dy / cropDrag.hBase) * 100;
+    }
+    t = clamp(t, 0, 75);
+    b = clamp(b, 0, 75);
+    const cl = clampPair(Math.round(t), Math.round(b), 95);
+    cropDrag.topEl.value = String(cl.top);
+    cropDrag.botEl.value = String(cl.bot);
+    applyLayout();
+  }
+
+  function onCropPointerEnd(e) {
+    if (!cropDrag || e.pointerId !== cropDrag.pointerId) return;
+    document.removeEventListener("pointermove", onCropPointerMove);
+    document.removeEventListener("pointerup", onCropPointerEnd);
+    document.removeEventListener("pointercancel", onCropPointerEnd);
+    try {
+      cropDrag.el.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    cropDrag = null;
+  }
+
+  document.querySelectorAll(".crop-handle").forEach((el) => {
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const edge = el.dataset.edge;
+      if (!edge) return;
+      if (edge !== "split" && edge !== "zoom-left" && !el.dataset.pair) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+
+      if (edge === "zoom-left") {
+        cropDrag = {
+          kind: "zoom-left",
+          pointerId: e.pointerId,
+          el,
+          startX: e.clientX,
+          startZoom: clamp(parseInt(zoomLeftPct.value, 10) || 125, 100, 250),
+          sens: 0.25,
+        };
+      } else if (edge === "split") {
+        cropDrag = {
+          kind: "split",
+          pointerId: e.pointerId,
+          el,
+          startX: e.clientX,
+          startSplit: parseInt(splitSlider.value, 10),
+          sens: 0.12,
+        };
+      } else {
+        const pair = el.dataset.pair;
+        const topEl = pair === "left" ? topLeft : topRight;
+        const botEl = pair === "left" ? botLeft : botRight;
+        cropDrag = {
+          kind: "crop",
+          pointerId: e.pointerId,
+          el,
+          edge,
+          pair,
+          topEl,
+          botEl,
+          startY: e.clientY,
+          startTop: parseInt(topEl.value, 10),
+          startBot: parseInt(botEl.value, 10),
+          hBase: hBaseForPanel(pair),
+        };
+      }
+
+      document.addEventListener("pointermove", onCropPointerMove);
+      document.addEventListener("pointerup", onCropPointerEnd);
+      document.addEventListener("pointercancel", onCropPointerEnd);
+    });
+  });
+
+  (function initAutofollowUi() {
+    tryRestoreAutofollowSettings();
+    const ids = [
+      "auto-follow-top-edge",
+      "auto-follow-bottom-edge",
+      "auto-follow-step",
+      "auto-follow-cooldown",
+      "auto-follow-hysteresis",
+    ];
+    document.getElementById("auto-follow-enable").addEventListener("change", persistAutofollowSettings);
+    ids.forEach((id) => {
+      document.getElementById(id).addEventListener("change", persistAutofollowSettings);
+    });
+    document.getElementById("auto-follow-test-up").addEventListener("click", () => {
+      shiftRightPaneStepUp();
+    });
+    document.getElementById("auto-follow-test-down").addEventListener("click", () => {
+      shiftRightPaneStepDown();
+    });
+  })();
+
+  tryRestoreSavedLayout();
+</script>
+</body>
+</html>
